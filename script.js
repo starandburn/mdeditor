@@ -12,6 +12,19 @@ const downloadBtn = document.getElementById('downloadBtn');
 const loadBtn = document.getElementById('loadBtn');
 const editorArea = document.getElementById('editor-area');
 
+function containsDroppedFiles(event) {
+    return event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files');
+}
+
+// ページ外へのドロップでブラウザがファイルを開く既定動作を防ぐ。
+document.addEventListener('dragover', function(event) {
+    if (containsDroppedFiles(event)) event.preventDefault();
+});
+
+document.addEventListener('drop', function(event) {
+    if (containsDroppedFiles(event)) event.preventDefault();
+});
+
 // カスタムレンダラーの作成
 const renderer = new marked.Renderer();
 
