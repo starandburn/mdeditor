@@ -10,6 +10,7 @@ const clearMarkdownBtn = document.getElementById('clearMarkdownBtn');
 const filenameInput = document.getElementById('filename');
 const downloadBtn = document.getElementById('downloadBtn');
 const loadBtn = document.getElementById('loadBtn');
+const editorArea = document.getElementById('editor-area');
 
 // カスタムレンダラーの作成
 const renderer = new marked.Renderer();
@@ -47,6 +48,7 @@ const AUTORECOVERY_KEY = 'mdeditor.autorecovery';
 const AUTORECOVERY_DELAY = 1000;
 const AUTORECOVERY_MAX_AGE = 3 * 60 * 60 * 1000;
 let autorecoveryTimer = null;
+let urlImportPending = false;
 
 function clearAutorecovery() {
     try {
@@ -83,6 +85,8 @@ function cancelAutorecovery() {
 
 function scheduleAutorecovery() {
     cancelAutorecovery();
+
+    if (urlImportPending) return;
 
     if (!editor.value) {
         clearAutorecovery();
@@ -138,9 +142,182 @@ function restoreAutorecovery() {
         return;
     }
 
+    applyAutorecoveryDraft(draft);
+}
+
+function applyAutorecoveryDraft(draft) {
     editor.value = draft.markdown;
     filenameInput.value = draft.filename;
     updatePreview();
+}
+
+const URL_IMPORT_MAX_BYTES = 1024 * 1024;
+
+function resolveImportUrl(rawUrl) {
+    try {
+        const url = new URL(rawUrl, window.location.href);
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+            return null;
+        }
+        return url;
+    } catch (error) {
+        return null;
+    }
+}
+
+function isMarkdownImportUrl(url) {
+    try {
+        return /\.md$/i.test(decodeURIComponent(url.pathname));
+    } catch (error) {
+        return false;
+    }
+}
+
+function getImportedFileName(url) {
+    const encodedName = url.pathname.split('/').pop();
+    if (!encodedName) return 'document';
+
+    try {
+        const fileName = decodeURIComponent(encodedName).trim();
+        if (!fileName || fileName === '.' || fileName === '..') return 'document';
+        return fileName;
+    } catch (error) {
+        return 'document';
+    }
+}
+
+async function readImportedText(response) {
+    const contentLength = Number(response.headers.get('Content-Length'));
+    if (Number.isFinite(contentLength) && contentLength > URL_IMPORT_MAX_BYTES) {
+        throw new Error('too-large');
+    }
+
+    if (!response.body || !response.body.getReader) {
+        const text = await response.text();
+        if (new TextEncoder().encode(text).byteLength > URL_IMPORT_MAX_BYTES) {
+            throw new Error('too-large');
+        }
+        return text;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const chunks = [];
+    let totalBytes = 0;
+
+    while (true) {
+        const result = await reader.read();
+        if (result.done) break;
+
+        totalBytes += result.value.byteLength;
+        if (totalBytes > URL_IMPORT_MAX_BYTES) {
+            await reader.cancel();
+            throw new Error('too-large');
+        }
+        chunks.push(decoder.decode(result.value, {stream: true}));
+    }
+
+    chunks.push(decoder.decode());
+    return chunks.join('');
+}
+
+async function fetchMarkdownFromUrl(url) {
+    let response;
+
+    try {
+        response = await fetch(url.href, {
+            credentials: 'omit',
+            redirect: 'follow'
+        });
+    } catch (error) {
+        throw new Error('fetch-failed');
+    }
+
+    const finalUrl = resolveImportUrl(response.url);
+    if (!finalUrl) throw new Error('invalid-redirect');
+    if (!isMarkdownImportUrl(finalUrl)) throw new Error('not-markdown');
+    if (!response.ok) throw new Error('http-error');
+
+    return {
+        markdown: await readImportedText(response),
+        url: finalUrl
+    };
+}
+
+function resetEditorScroll() {
+    editor.scrollTop = 0;
+    editor.scrollLeft = 0;
+    preview.scrollTop = 0;
+    preview.scrollLeft = 0;
+    whitespaceOverlay.scrollTop = 0;
+    whitespaceOverlay.scrollLeft = 0;
+}
+
+function showUrlImportError(error) {
+    if (error.message === 'not-markdown') {
+        alert('URLから読み込めるファイルは、拡張子が .md のファイルのみです。');
+        return;
+    }
+    if (error.message === 'too-large') {
+        alert('教材ファイルが大きすぎます。1 MiB以下のテキストファイルを指定してください。');
+        return;
+    }
+    alert('教材を取得できませんでした。URL、HTTPステータス、CORS設定を確認してください。');
+}
+
+async function initializeEditor() {
+    editorWrapper.classList.toggle('whitespace-visible', showWhitespace.checked);
+    updatePreview();
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const hasUrl = urlParams.has('url');
+    const rawUrl = urlParams.get('url');
+    if (!hasUrl) {
+        restoreAutorecovery();
+        return;
+    }
+
+    urlImportPending = true;
+    const importUrl = rawUrl ? resolveImportUrl(rawUrl) : null;
+    if (!importUrl) {
+        urlImportPending = false;
+        alert('教材URLが不正です。HTTP/HTTPSのURLを指定してください。');
+        restoreAutorecovery();
+        return;
+    }
+    if (!isMarkdownImportUrl(importUrl)) {
+        urlImportPending = false;
+        alert('URLから読み込めるファイルは、拡張子が .md のファイルのみです。');
+        restoreAutorecovery();
+        return;
+    }
+
+    try {
+        const imported = await fetchMarkdownFromUrl(importUrl);
+        const previousDraft = readAutorecovery();
+
+        if (previousDraft) {
+            const message = '前回の編集内容が一時保存されています。\n\n新しい教材を読み込むと、前回の一時保存内容は置き換えられます。\n\n新しい教材を読み込みますか？';
+            if (!confirm(message)) {
+                urlImportPending = false;
+                applyAutorecoveryDraft(previousDraft);
+                return;
+            }
+        }
+
+        clearAutorecovery();
+        editor.value = imported.markdown;
+        filenameInput.value = getImportedFileName(imported.url);
+        resetEditorScroll();
+        updatePreview();
+        resetEditorScroll();
+        urlImportPending = false;
+        scheduleAutorecovery();
+    } catch (error) {
+        urlImportPending = false;
+        showUrlImportError(error);
+        restoreAutorecovery();
+    }
 }
 
 // エディタの入力イベント
@@ -333,7 +510,7 @@ editor.addEventListener('compositionend', function() {
 // ページ終了時は保留中の自動保存を同期的に実行する。
 window.addEventListener('pagehide', function() {
     cancelAutorecovery();
-    saveAutorecovery();
+    if (!urlImportPending) saveAutorecovery();
 });
 
 function downloadAsMarkdown(fileName) {
@@ -386,10 +563,53 @@ function loadMarkdown(event) {
     fileInput.click();
 }
 
+function loadMarkdownFile(file) {
+    if (!file) return;
+
+    if (!/\.(md|markdown|txt)$/i.test(file.name)) {
+        alert('Markdown またはテキストファイルを選択してください。');
+        return;
+    }
+
+    filenameInput.value = file.name;
+
+    const reader = new FileReader();
+    reader.onload = function(event) {
+        editor.value = event.target.result;
+        resetEditorScroll();
+        updatePreview();
+        scheduleAutorecovery();
+    };
+    reader.readAsText(file);
+}
+
+editorArea.addEventListener('dragover', function(event) {
+    event.preventDefault();
+    editorArea.classList.add('file-dragover');
+});
+
+editorArea.addEventListener('dragleave', function(event) {
+    if (!editorArea.contains(event.relatedTarget)) {
+        editorArea.classList.remove('file-dragover');
+    }
+});
+
+editorArea.addEventListener('drop', function(event) {
+    event.preventDefault();
+    editorArea.classList.remove('file-dragover');
+
+    const file = event.dataTransfer.files[0];
+    if (!file) return;
+
+    if (editor.value && !confirm('現在入力されている内容を破棄して、ファイルを開きますか？')) {
+        return;
+    }
+
+    loadMarkdownFile(file);
+});
+
 // ファイルを開くボタンのイベント
 loadBtn.addEventListener('click', loadMarkdown);
 
-// 初期プレビューの表示
-editorWrapper.classList.toggle('whitespace-visible', showWhitespace.checked);
-updatePreview();
-restoreAutorecovery();
+// 初期表示とURL指定教材の読み込み
+initializeEditor();

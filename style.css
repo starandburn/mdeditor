@@ -84,6 +84,12 @@ body {
     overflow: hidden; /* 全体のスクロールを防止 */
 }
 
+#editor-area.file-dragover {
+    background-color: #dbe7f5;
+    outline: 3px dashed #7196D2;
+    outline-offset: -8px;
+}
+
 #editor, #preview {
     flex: 1 1 0;
     width: 100%;
