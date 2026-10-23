@@ -372,6 +372,35 @@ body {
     margin-bottom: 15px;
 }
 
+#preview pre {
+    box-sizing: border-box;
+    margin: 15px 0;
+    padding: 16px;
+    overflow-x: auto;
+    border-radius: 6px;
+    background-color: #f5f7f9;
+}
+
+#preview code {
+    font-family: Consolas, "MS Gothic", monospace;
+}
+
+#preview :not(pre) > code {
+    padding: 2px 5px;
+    border-radius: 4px;
+    background-color: #eef1f4;
+    color: #263c59;
+    font-size: 0.9em;
+}
+
+#preview pre code {
+    display: block;
+    padding: 0;
+    background: transparent;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
 #preview a {
     color: #3498db;
     text-decoration: none;
