@@ -12,6 +12,29 @@ const downloadBtn = document.getElementById('downloadBtn');
 const loadBtn = document.getElementById('loadBtn');
 const editorArea = document.getElementById('editor-area');
 
+// ブラウザー拡大率に応じて、固定UIだけを逆倍率で補正する。
+// devicePixelRatioはOS表示倍率も含み得るため、完全な分離はできない。
+function updateCompactUiScale() {
+    const dpr = Number(window.devicePixelRatio);
+    const scale = Number.isFinite(dpr) && dpr > 0 ? 1 / dpr : 1;
+    document.documentElement.style.setProperty('--compact-ui-scale', String(scale));
+}
+
+function watchCompactUiScale() {
+    updateCompactUiScale();
+    window.addEventListener('resize', updateCompactUiScale, {passive: true});
+    if (window.matchMedia) {
+        const query = window.matchMedia('(resolution: 1dppx)');
+        const refreshQuery = () => {
+            updateCompactUiScale();
+            query.addEventListener?.('change', refreshQuery, {once: true});
+        };
+        query.addEventListener?.('change', refreshQuery, {once: true});
+    }
+}
+
+watchCompactUiScale();
+
 function containsDroppedFiles(event) {
     return event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files');
 }

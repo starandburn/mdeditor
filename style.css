@@ -1,4 +1,11 @@
 /* 全体のスタイル */
+:root {
+    --compact-ui-scale: 1;
+    --editor-area-spacing: calc(8px * var(--compact-ui-scale));
+    --editor-content-padding: calc(20px * var(--compact-ui-scale));
+    --editor-border-width: calc(1px * var(--compact-ui-scale));
+}
+
 body {
     font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
     margin: 0;
@@ -14,13 +21,17 @@ body {
     background-color: #152A4A;
     color: #fff;
     flex-shrink: 0;
+    zoom: var(--compact-ui-scale);
 }
 
 #app-header {
     display: flex;
+    gap: 12px;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 16px;
+    min-height: 34px;
+    padding: 3px 12px;
+    box-sizing: border-box;
 }
 
 .app-title {
@@ -28,18 +39,23 @@ body {
 }
 
 #app-version {
-    font-size: 0.9rem;
+    font-size: inherit;
+    white-space: nowrap;
 }
 
 #app-footer {
     display: flex;
-    flex-direction: column;
     justify-content: center;
     align-items: center;
-    gap: 4px;
-    padding: 8px 16px;
-    font-size: 0.9rem;
+    min-height: 24px;
+    padding: 2px 12px;
+    box-sizing: border-box;
+    font-size: 0.78rem;
+    line-height: 1.2;
     text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #app-footer a {
@@ -57,28 +73,31 @@ body {
 /* ツールバーのスタイル */
 #editor-toolbar {
     display: flex;
-    padding: 10px;
-    background-color: #fafafa;
-    border-bottom: 1px solid #ddd;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 5px;
 }
 
 #filename {
     flex-grow: 1;
-    margin-right: 10px;
-    padding: 5px;
+    min-width: 80px;
+    margin-right: 0;
+    padding: 3px 6px;
+    box-sizing: border-box;
 }
 
 #loadBtn, #downloadBtn {
-    padding: 5px 10px;
-    margin-right: 5px;
+    flex: 0 0 auto;
+    padding: 3px 8px;
+    margin-right: 0;
 }
 
 /* エディタとプレビューエリア */
 #editor-area {
     display: flex;
     flex-grow: 1;
-    gap: 16px;
-    padding: 16px;
+    gap: var(--editor-area-spacing);
+    padding: var(--editor-area-spacing);
     box-sizing: border-box;
     background-color: #f1f3f5;
     overflow: hidden; /* 全体のスクロールを防止 */
@@ -86,17 +105,17 @@ body {
 
 #editor-area.file-dragover {
     background-color: #dbe7f5;
-    outline: 3px dashed #7196D2;
-    outline-offset: -8px;
+    outline: calc(3px * var(--compact-ui-scale)) dashed #7196D2;
+    outline-offset: calc(-8px * var(--compact-ui-scale));
 }
 
 #editor, #preview {
     flex: 1 1 0;
     width: 100%;
     min-height: 0;
-    padding: 20px;
+    padding: var(--editor-content-padding);
     box-sizing: border-box;
-    border: 1px solid #adb5bd;
+    border: var(--editor-border-width) solid #adb5bd;
     overflow-y: auto; /* 個別にスクロール可能に */
 }
 
@@ -110,8 +129,9 @@ body {
 
 .pane-heading {
     flex: 0 0 auto;
-    margin: 0 0 8px;
-    padding: 7px 12px;
+    zoom: var(--compact-ui-scale);
+    margin: 0 0 4px;
+    padding: 5px 10px;
     border-left: 4px solid #152A4A;
     border-bottom: 1px solid #adb5bd;
     border-radius: 3px 3px 0 0;
@@ -216,9 +236,9 @@ body {
 #whitespace-overlay {
     position: absolute;
     z-index: 0;
-    inset: 1px;
+    inset: var(--editor-border-width);
     box-sizing: border-box;
-    padding: 20px;
+    padding: var(--editor-content-padding);
     overflow-x: hidden;
     overflow-y: scroll;
     background-color: #1E2633;
@@ -480,6 +500,27 @@ body {
 }
 
 @media (max-width: 600px) {
+    #app-header {
+        gap: 6px;
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+
+    .app-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    #editor-toolbar {
+        flex: 0 1 52%;
+    }
+
+    #app-footer {
+        font-size: 0.68rem;
+    }
+
     .license-main {
         width: min(100% - 20px, 1100px);
         padding-top: 24px;
